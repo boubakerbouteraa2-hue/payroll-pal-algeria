@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, CalendarX2, FileText, Save, Plus, Lock, Printer } from "lucide-react";
+import { Users, CalendarX2, FileText, Save, Plus, Lock, Printer, Pencil, Wallet } from "lucide-react";
 import {
   usePayroll, uid, todayStr, dzd, absValue, presentSinceStart, monthReport,
   downloadBackup, readBackup, lastBackupAt, isMobilePrint, printReportWindow,
-  type Absence,
+  type Absence, type Worker,
 } from "@/lib/payroll";
 
 
@@ -117,11 +117,33 @@ function Workers({ data, setData }: P) {
   const [name, setName] = useState("");
   const [salary, setSalary] = useState("");
   const [start, setStart] = useState(todayStr());
+  const [bulk, setBulk] = useState("");
+  const [editId, setEditId] = useState("");
+  const [eName, setEName] = useState("");
+  const [eSalary, setESalary] = useState("");
+  const [eStart, setEStart] = useState("");
 
   const add = () => {
     if (!name.trim() || !Number(salary)) return;
     setData((d) => ({ ...d, workers: [...d.workers, { id: uid(), name: name.trim(), salary: Number(salary), startDate: start }] }));
     setName(""); setSalary("");
+  };
+
+  const openEdit = (w: Worker) => {
+    setEditId(w.id); setEName(w.name); setESalary(String(w.salary)); setEStart(w.startDate);
+  };
+
+  const saveEdit = () => {
+    if (!eName.trim() || !Number(eSalary)) return;
+    setData((d) => ({ ...d, workers: d.workers.map((x) => x.id === editId ? { ...x, name: eName.trim(), salary: Number(eSalary), startDate: eStart } : x) }));
+    setEditId("");
+  };
+
+  const applyBulk = () => {
+    const v = Number(bulk);
+    if (!v || data.workers.length === 0) return;
+    setData((d) => ({ ...d, workers: d.workers.map((x) => ({ ...x, salary: v })) }));
+    setBulk("");
   };
 
   return (
@@ -136,21 +158,48 @@ function Workers({ data, setData }: P) {
         <button className="btn-primary w-full" onClick={add}>إضافة</button>
       </section>
 
+      {data.workers.length > 0 && (
+        <section className="card-box space-y-3">
+          <h2 className="flex items-center gap-2 text-lg font-bold"><Wallet className="h-5 w-5 text-primary" /> أجر موحّد لكل العمال</h2>
+          <input className="field" type="number" placeholder="الأجر الشهري (د.ج)" value={bulk} onChange={(e) => setBulk(e.target.value)} />
+          <button className="btn-primary w-full" onClick={applyBulk}>طبّق على كل العمال ({data.workers.length})</button>
+        </section>
+      )}
+
       {data.workers.map((w) => (
         <div key={w.id} className="card-box">
-          <div className="flex items-start justify-between">
-            <div>
-              <h3 className="text-lg font-bold">{w.name}</h3>
-              <p className="text-sm text-muted-foreground">منذ {w.startDate} · {dzd(w.salary)} / شهر</p>
+          {editId === w.id ? (
+            <div className="space-y-2">
+              <input className="field" value={eName} onChange={(e) => setEName(e.target.value)} />
+              <input className="field" type="number" value={eSalary} onChange={(e) => setESalary(e.target.value)} />
+              <input className="field" type="date" value={eStart} onChange={(e) => setEStart(e.target.value)} />
+              <div className="grid grid-cols-2 gap-2">
+                <button className="btn-primary" onClick={saveEdit}>حفظ</button>
+                <button className="rounded-lg border py-2.5 text-center font-bold text-muted-foreground" onClick={() => setEditId("")}>إلغاء</button>
+              </div>
             </div>
-            <button className="text-sm text-destructive" onClick={() => {
-              if (confirm(`حذف ${w.name}؟`))
-                setData((d) => ({ workers: d.workers.filter((x) => x.id !== w.id), absences: d.absences.filter((a) => a.workerId !== w.id) }));
-            }}>حذف</button>
-          </div>
-          <div className="mt-3 rounded-lg bg-secondary p-3 text-secondary-foreground">
-            أيام الحضور من أول يوم عمل إلى اليوم: <b className="neon-num text-primary">{presentSinceStart(w, data.absences)}</b> يوم
-          </div>
+          ) : (
+            <>
+              <div className="flex items-start justify-between">
+                <div>
+                  <h3 className="text-lg font-bold">{w.name}</h3>
+                  <p className="text-sm text-muted-foreground">منذ {w.startDate} · {dzd(w.salary)} / شهر</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button className="flex items-center gap-1 text-sm text-primary" onClick={() => openEdit(w)}>
+                    <Pencil className="h-3.5 w-3.5" /> تعديل
+                  </button>
+                  <button className="text-sm text-destructive" onClick={() => {
+                    if (confirm(`حذف ${w.name}؟`))
+                      setData((d) => ({ workers: d.workers.filter((x) => x.id !== w.id), absences: d.absences.filter((a) => a.workerId !== w.id) }));
+                  }}>حذف</button>
+                </div>
+              </div>
+              <div className="mt-3 rounded-lg bg-secondary p-3 text-secondary-foreground">
+                أيام الحضور من أول يوم عمل إلى اليوم: <b className="neon-num text-primary">{presentSinceStart(w, data.absences)}</b> يوم
+              </div>
+            </>
+          )}
         </div>
       ))}
       {data.workers.length === 0 && (
