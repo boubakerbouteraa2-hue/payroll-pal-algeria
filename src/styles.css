@@ -101,6 +101,26 @@
 
 body { font-family: "Cairo", "Tajawal", sans-serif; }
 
+.pdf-report {
+  --background: #fff;
+  --foreground: #222;
+  --card: #fff;
+  --muted-foreground: #666;
+  --border: #d6dfd9;
+  --primary: #23834d;
+  --destructive: #c2187a;
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 700px;
+  padding: 16px;
+  color: var(--foreground);
+  background: var(--background);
+}
+.pdf-report .card-box { box-shadow: none; }
+.pdf-report .neon-num { text-shadow: none; }
+.pdf-report .net-black { background: var(--card); }
+
 @layer components {
   .card-box {
     background: var(--card);

@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Users, CalendarX2, FileText, Save, Plus, Lock, Printer, Pencil, Wallet } from "lucide-react";
+import { Users, CalendarX2, FileText, Save, Plus, Lock, Printer, Pencil, Wallet, Download, Share2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { createReportPdf, saveReportPdf, shareReportPdf } from "@/lib/report-pdf";
 import {
   usePayroll, uid, todayStr, dzd, absValue, presentSinceStart, monthReport,
   downloadBackup, readBackup, lastBackupAt, isMobilePrint, printReportWindow,
@@ -270,21 +272,47 @@ function Report({ data, defaultPrev }: { data: P["data"]; defaultPrev: boolean }
   const now = new Date();
   const ref = defaultPrev ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : now;
   const [month, setMonth] = useState(monthKey(ref));
+  const reportRef = useRef<HTMLDivElement>(null);
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [pdfError, setPdfError] = useState(false);
+  const [message, setMessage] = useState("");
+  const [retry, setRetry] = useState(0);
 
   const rows = useMemo(
-    () => data.workers.map((w) => ({ w, r: monthReport(w, data.absences, month) })).filter((x) => x.r),
+    () => data.workers.flatMap((w) => {
+      const r = monthReport(w, data.absences, month);
+      return r ? [{ w, r }] : [];
+    }),
     [data, month],
   );
-  const total = rows.reduce((s, x) => s + x.r!.net, 0);
-  const totalDed = rows.reduce((s, x) => s + x.r!.deduction, 0);
+  const total = rows.reduce((s, x) => s + x.r.net, 0);
+  const totalDed = rows.reduce((s, x) => s + x.r.deduction, 0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPdf(null); setPdfError(false); setMessage("");
+    const element = reportRef.current;
+    if (element && rows.length > 0) {
+      createReportPdf(element, month).then((file) => {
+        if (!cancelled) setPdf(file);
+      }).catch(() => { if (!cancelled) setPdfError(true); });
+    }
+    return () => { cancelled = true; };
+  }, [rows, month, retry]);
+
+  const share = async () => {
+    if (!pdf) return;
+    const result = await shareReportPdf(pdf);
+    setMessage(result === "downloaded" ? "المشاركة غير متاحة هنا؛ تم تنزيل PDF لتشاركه من ملفات الهاتف." : "");
+  };
 
   const print = () => {
     if (!isMobilePrint()) return window.print();
     const ok = printReportWindow(
       month,
       rows.map(({ w, r }) => ({
-        name: w.name, salary: w.salary, daily: r!.daily, absDays: r!.absDays,
-        paidDays: r!.paidDays, baseDays: r!.baseDays, deduction: r!.deduction, net: r!.net,
+        name: w.name, salary: w.salary, daily: r.daily, absDays: r.absDays,
+        paidDays: r.paidDays, baseDays: r.baseDays, deduction: r.deduction, net: r.net,
       })),
       total,
       totalDed,
@@ -294,13 +322,23 @@ function Report({ data, defaultPrev }: { data: P["data"]; defaultPrev: boolean }
 
   return (
     <div className="space-y-4">
-      <div className="card-box flex items-center gap-3 print:hidden">
-        <input className="field" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-        <button className="btn-primary flex items-center gap-2 whitespace-nowrap" onClick={print}>
+      <div className="space-y-3 print:hidden">
+        <input aria-label="شهر التقرير" className="field" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+        <div className="grid grid-cols-2 gap-2">
+          <Button disabled={!pdf} onClick={() => { if (pdf) { saveReportPdf(pdf); setMessage("تم تنزيل التقرير بصيغة PDF."); } }}>
+            <Download /> حفظ PDF
+          </Button>
+          <Button variant="outline" disabled={!pdf} onClick={share}><Share2 /> مشاركة PDF</Button>
+        </div>
+        <Button variant="outline" className="w-full" onClick={print} disabled={rows.length === 0}>
           <Printer className="h-4 w-4" /> طباعة
-        </button>
+        </Button>
+        {rows.length > 0 && !pdf && !pdfError && <p role="status" className="text-sm text-muted-foreground">جارٍ تجهيز PDF…</p>}
+        {pdfError && <div role="alert" className="text-sm text-destructive">تعذّر تجهيز PDF. <Button variant="link" onClick={() => setRetry((n) => n + 1)}>إعادة المحاولة</Button></div>}
+        {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
       </div>
 
+      <div ref={reportRef} className="space-y-4">
       <h2 className="text-xl font-black">تقرير أجور شهر {month} — مزرعة حميدي</h2>
       <p className="text-sm text-muted-foreground">الأجر الشهري محسوب على 30 يوما.</p>
 
@@ -328,6 +366,7 @@ function Report({ data, defaultPrev }: { data: P["data"]; defaultPrev: boolean }
       <div className="card-box border-primary/40 p-5 shadow-[0_0_24px_oklch(0.86_0.23_152/0.15)]">
         <div className="flex justify-between text-sm text-muted-foreground"><span>مجموع الخصومات</span><span className="neon-num text-destructive">{dzd(totalDed)}</span></div>
         <div className="mt-2 flex items-center justify-between text-xl font-black"><span>مجموع الأجور</span><span className="net-black">{dzd(total)}</span></div>
+      </div>
       </div>
     </div>
   );
